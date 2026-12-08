@@ -77,14 +77,20 @@ agenthub/agents/youtube/db
 .cache/
 
 # Mobile development
-# Environment files - NOTE: .env files are NOT ignored for Emergent deployments
-# *.env  <- Intentionally NOT ignored - needed for deployment
-# *.env.*  <- Intentionally NOT ignored - needed for deployment
--e 
-# Environment files
+
+# Environment files (never commit secrets; set these in the deploy environment)
+.env
+.env.*
 *.env
 *.env.*
--e 
-# Environment files
-*.env
-*.env.*
+
+# Metro / Expo caches and generated test artifacts
+.metro-cache/
+frontend/.metro-cache/
+.expo/
+.coverage
+coverage.xml
+htmlcov/
+backend/htmlcov/
+model.patch
+backend_test_results.json
