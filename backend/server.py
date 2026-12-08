@@ -149,12 +149,16 @@ async def validate_file_upload(file: UploadFile, allowed_types: list = None, max
     return content
 
 # CORS configuration from environment
-ALLOWED_ORIGINS = os.getenv("ALLOWED_ORIGINS", "*").split(",")
-# In development, allow all origins; in production, specify domains
+# Unset defaults to allow-all outside production, and to no origins in production
+# (fail closed). Set ALLOWED_ORIGINS=https://app.example.com,... in production.
+_default_origins = "" if ENVIRONMENT == "production" else "*"
+ALLOWED_ORIGINS = os.getenv("ALLOWED_ORIGINS", _default_origins).split(",")
 if ALLOWED_ORIGINS == ["*"]:
     cors_origins = ["*"]
 else:
     cors_origins = [origin.strip() for origin in ALLOWED_ORIGINS if origin.strip()]
+if ENVIRONMENT == "production" and not cors_origins:
+    logging.warning("ALLOWED_ORIGINS is not set in production; all cross-origin browser requests will be rejected")
 
 # Socket.IO setup with configured CORS
 sio = socketio.AsyncServer(
@@ -4632,14 +4636,14 @@ async def get_suggested_users(current_user: User = Depends(require_auth)):
 async def search(q: str, current_user: User = Depends(require_auth)):
     users = await db.users.find(
         {"$or": [
-            {"name": {"$regex": q, "$options": "i"}},
-            {"email": {"$regex": q, "$options": "i"}}
+            {"name": {"$regex": re.escape(q), "$options": "i"}},
+            {"email": {"$regex": re.escape(q), "$options": "i"}}
         ]},
         {"_id": 0}
     ).to_list(50)
     
     posts = await db.posts.find(
-        {"content": {"$regex": q, "$options": "i"}},
+        {"content": {"$regex": re.escape(q), "$options": "i"}},
         {"_id": 0}
     ).to_list(50)
     
@@ -4658,9 +4662,9 @@ async def search_users(
     """Search for users by name or username"""
     users = await db.users.find(
         {"$or": [
-            {"name": {"$regex": q, "$options": "i"}},
-            {"email": {"$regex": f"^{q}", "$options": "i"}},
-            {"bio": {"$regex": q, "$options": "i"}}
+            {"name": {"$regex": re.escape(q), "$options": "i"}},
+            {"email": {"$regex": f"^{re.escape(q)}", "$options": "i"}},
+            {"bio": {"$regex": re.escape(q), "$options": "i"}}
         ]},
         {"_id": 0, "session_token": 0}
     ).skip(skip).limit(limit).to_list(limit)
@@ -4690,7 +4694,7 @@ async def search_hashtags(
     
     # Aggregate to find matching hashtags and their counts
     pipeline = [
-        {"$match": {"content": {"$regex": f"#{tag}", "$options": "i"}}},
+        {"$match": {"content": {"$regex": f"#{re.escape(tag)}", "$options": "i"}}},
         {"$project": {
             "hashtags": {
                 "$regexFindAll": {
@@ -4705,7 +4709,7 @@ async def search_hashtags(
             "_id": {"$toLower": "$hashtags.match"},
             "count": {"$sum": 1}
         }},
-        {"$match": {"_id": {"$regex": f"^#{tag}", "$options": "i"}}},
+        {"$match": {"_id": {"$regex": f"^#{re.escape(tag)}", "$options": "i"}}},
         {"$sort": {"count": -1}},
         {"$limit": limit}
     ]
@@ -4734,7 +4738,7 @@ async def get_hashtag_posts(
     clean_tag = tag.lstrip('#')
     
     posts = await db.posts.find(
-        {"content": {"$regex": f"#{clean_tag}\\b", "$options": "i"}},
+        {"content": {"$regex": f"#{re.escape(clean_tag)}\\b", "$options": "i"}},
         {"_id": 0}
     ).sort("created_at", -1).skip(skip).limit(limit).to_list(limit)
     
