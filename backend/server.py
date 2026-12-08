@@ -149,12 +149,16 @@ async def validate_file_upload(file: UploadFile, allowed_types: list = None, max
     return content
 
 # CORS configuration from environment
-ALLOWED_ORIGINS = os.getenv("ALLOWED_ORIGINS", "*").split(",")
-# In development, allow all origins; in production, specify domains
+# Unset defaults to allow-all outside production, and to no origins in production
+# (fail closed). Set ALLOWED_ORIGINS=https://app.example.com,... in production.
+_default_origins = "" if ENVIRONMENT == "production" else "*"
+ALLOWED_ORIGINS = os.getenv("ALLOWED_ORIGINS", _default_origins).split(",")
 if ALLOWED_ORIGINS == ["*"]:
     cors_origins = ["*"]
 else:
     cors_origins = [origin.strip() for origin in ALLOWED_ORIGINS if origin.strip()]
+if ENVIRONMENT == "production" and not cors_origins:
+    logging.warning("ALLOWED_ORIGINS is not set in production; all cross-origin browser requests will be rejected")
 
 # Socket.IO setup with configured CORS
 sio = socketio.AsyncServer(
